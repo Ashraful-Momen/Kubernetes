@@ -1,0 +1,214 @@
+# Kubernetes (Pod, Deployment & Service) — ক্লাস নোট
+
+এই গাইডে লেসন ২-এর সম্পূর্ণ ফোল্ডার অ্যানালাইসিস অনুযায়ী **Pod**, **Deployment**, **ReplicaSet** এবং **Service** তৈরির প্রতিটি ধাপ, YAML ফাইলের লাইন-বাই-লাইন ব্যাখ্যা, **Minikube** বনাম **K3s**-এ রান করার নিয়ম এবং ব্রাউজারে এক্সেস করার পদ্ধতি সহজ বাংলায় সাজানো হয়েছে।
+
+---
+
+## ১. ফোল্ডারের ফাইল পরিচিতি (Prerequisites & Overview)
+
+এই লেসনের ফোল্ডারে থাকা মূল ফাইলসমূহ:
+
+* `create_pods.yml` — একটি একক Nginx Pod (`nginx-pod`) তৈরির কনফিগারেশন।
+* `create_deployment.yml` — ৩টি রেপ্লিকাসহ Nginx Deployment (`nginx-deployment`) তৈরির কনফিগারেশন।
+* `create_service.yml` — Deployment-এর Pod-গুলোতে ট্রাফিক পাঠানোর জন্য `LoadBalancer` Service (`nginx-service`, `namespace: ostad`, `port: 8088`)।
+* `code_pratise - k3s/create_pods.yml` — K3s-এ প্র্যাকটিসের জন্য Pod কনফিগারেশন।
+
+> **নোট:** যেকোনো রিসোর্স আলাদা namespace-এ (যেমন `ostad` বা `1000fix`) চালাতে চাইলে আগে namespace-টি তৈরি করে নিতে হবে:
+> ```bash
+> kubectl create namespace ostad
+> # অথবা K3s প্র্যাকটিসের জন্য:
+> kubectl create namespace 1000fix
+> ```
+
+---
+
+## ২. ক্লাস্টার শুরু করা (Minikube / K3s)
+
+### ২.১ Minikube ব্যবহার করলে
+```bash
+minikube start
+kubectl config current-context
+```
+
+### ২.২ K3s ব্যবহার করলে
+K3s সার্ভার ইনস্টল ও কনফিগার করা থাকলে সরাসরি `kubectl` কমান্ড কাজ করে—আলাদা করে `minikube start` বা `minikube tunnel` চালানোর প্রয়োজন হয় না।
+
+---
+
+## ৩. Pod তৈরি করা (`create_pods.yml`)
+
+একটি কন্টেইনার চালানোর সবচেয়ে ছোট ইউনিট হলো **Pod**।
+
+### ৩.১ YAML কনফিগারেশন (`create_pods.yml`)
+```yaml
+apiVersion: v1            # Pod রিসোর্সের জন্য Kubernetes API ভার্সন
+kind: Pod                 # রিসোর্সের ধরন (Pod)
+metadata:                 # রিসোর্স সম্পর্কে সাধারণ তথ্য
+  name: nginx-pod         # Pod-এর নাম (একই namespace-এ ইউনিক হতে হবে)
+  labels:                 # Pod-কে চেনার জন্য ট্যাগ (Key-Value)
+    app: nginx            # Service এই label ব্যবহার করে Pod-এ ট্রাফিক পাঠাবে
+spec:                     # Pod-এর ভেতরের মূল স্পেসিফিকেশন
+  containers:
+  - name: nginx-container # Pod-এর ভেতরের কন্টেইনারের নাম
+    image: nginx:latest   # Docker Hub বা লোকাল থেকে nginx ইমেজ টানবে
+    ports:
+    - containerPort: 80   # কন্টেইনারটি ভেতরে পোর্ট 80-তে চলবে
+```
+
+> **নোট:** `app` কোনো ফিক্সড কীওয়ার্ড নয়, এটি শুধু একটি প্রচলিত নাম (convention)। আপনি চাইলে `project: myweb`-ও লিখতে পারেন—শুধু `Service`-এর `selector`-এর সাথে মিল থাকলেই হবে।
+
+### ৩.২ Pod রান ও যাচাই (Verification)
+```bash
+# default namespace-এ Pod তৈরি করা
+kubectl apply -f create_pods.yml
+
+# নির্দিষ্ট namespace ('ostad' বা '1000fix')-এ Pod তৈরি করা
+kubectl apply -f create_pods.yml -n ostad
+
+# Pod-এর অবস্থা দেখা
+kubectl get pods
+kubectl get pods -n ostad
+```
+
+### ৩.৩ ব্রাউজারে Pod দেখা (`port-forward`)
+লোকাল ব্রাউজারে Pod টেস্ট করার জন্য:
+```bash
+# default namespace-এর জন্য
+kubectl port-forward pod/nginx-pod 8080:80
+
+# নির্দিষ্ট namespace-এ থাকলে (-n অবশ্যই দিতে হবে)
+kubectl port-forward pod/nginx-pod 8080:80 -n ostad
+```
+ব্রাউজারে ভিজিট করুন: `http://localhost:8080/`
+
+> **টিপস:** যদি `address already in use` দেখায় (অর্থাৎ `8080` পোর্ট অন্য কোনো প্রোগ্রাম ব্যবহার করছে), তাহলে পোর্ট পরিবর্তন করে `8081:80` ব্যবহার করুন এবং `http://localhost:8081/` ভিজিট করুন।
+
+---
+
+## ৪. Deployment তৈরি করা (`create_deployment.yml`)
+
+শুধু Pod তৈরি করলে কোনো কারণে Pod ক্র্যাশ করলে তা আর অটোমেটিক তৈরি হয় না এবং ম্যানুয়ালি `port-forward` করাও ঝামেলার। তাই একাধিক কপি (**replicas**) ও অটো-রিকভারির জন্য **Deployment** ব্যবহার করা হয়।
+
+### ৪.১ YAML কনফিগারেশন (`create_deployment.yml`)
+```yaml
+apiVersion: apps/v1                  # Deployment ও ReplicaSet-এর জন্য স্থায়ী API ভার্সন
+kind: Deployment                     # রিসোর্সের ধরন = Deployment
+
+metadata:
+  name: nginx-deployment             # Deployment-এর নাম
+  labels:
+    app: nginx                       # Deployment-টিকে শনাক্ত করার label
+
+spec:
+  replicas: 3                        # সবসময় ৩টি Pod কপি চালু রাখবে
+
+  selector:                          # ক্লাস্টারের কোন Pod-গুলোকে এই Deployment পাহারা দেবে
+    matchLabels:
+      app: nginx                     # নিচের template.metadata.labels-এর সাথে হুবহু মিলতে হবে
+
+  template:                          # নতুন Pod তৈরির ছাঁচ (Blueprint)
+    metadata:
+      labels:
+        app: nginx                   # নতুন তৈরি হওয়া প্রতিটি Pod-এ এই label যোগ হবে
+    spec:
+      containers:
+        - name: nginx-container      # কন্টেইনারের নাম
+          image: nginx:latest        # Docker ইমেজ
+          ports:
+            - containerPort: 80      # কন্টেইনার পোর্ট 80
+```
+
+### ৪.২ Deployment সম্পর্কে গুরুত্বপূর্ণ কনসেপ্ট (FAQ)
+* **`create_pods.yml` কি আগে বানাতে হয়?**  
+  **না।** Deployment নিজেই তার ভেতরের `spec.template` থেকে নতুন Pod তৈরি করে। আলাদা `create_pods.yml` ছাড়াই সরাসরি `create_deployment.yml` চালানো যায়।
+* **`selector` এবং `template` দুটোই কেন লাগে?**  
+  * `template` = নতুন Pod **তৈরি করার ছাঁচ**।  
+  * `selector` = ক্লাস্টারের `app: nginx` লেবেলওয়ালা Pod-গুলোকে **খুঁজে বের করে গুনে রাখার ফিল্টার** (যাতে ৩টার কম হলে Deployment `template` দেখে নতুন Pod বানাতে পারে)।
+* **`spec:`-এর ভেতরে `replicas`, `selector`, `template` কি আগে-পরে লেখা যায়?**  
+  **হ্যাঁ।** YAML-এ এগুলো Key-Value প্রপার্টি, তাই অর্ডার ফিক্সড নয়। শুধু সবার **indentation (স্পেস)** একই লেভেলে রাখতে হবে।
+
+### ৪.৩ Deployment রান ও যাচাই (Verification)
+```bash
+# 'ostad' namespace-এ Deployment তৈরি করা
+kubectl apply -f create_deployment.yml -n ostad
+
+# Deployment, Pod এবং ReplicaSet (rs) চেক করা
+kubectl get deployment -n ostad
+kubectl get pods -n ostad
+kubectl get rs -n ostad
+
+# Deployment-এ port-forward করা (টেস্টিংয়ের জন্য)
+kubectl port-forward deployment/nginx-deployment 8080:80 -n ostad
+```
+
+---
+
+## ৫. Service তৈরি করা (`create_service.yml`)
+
+ম্যানুয়ালি `port-forward` না চালিয়ে স্থায়ীভাবে ও লোড-ব্যালেন্সিংসহ Deployment-এর Pod-গুলোতে ট্রাফিক পাঠাতে **Service** ব্যবহার করা হয়।
+
+### ৫.১ YAML কনফিগারেশন (`create_service.yml`)
+```yaml
+apiVersion: v1                   # Service রিসোর্সের API ভার্সন
+kind: Service                    # রিসোর্সের ধরন = Service
+metadata:
+  name: nginx-service            # Service-এর নাম
+  namespace: ostad               # হার্ডকোড করা namespace (তৈরি করা না থাকলে এরর দেবে)
+  labels:
+    app: nginx                   # Service-এর নিজের label
+
+spec:
+  type: LoadBalancer             # বাইরে থেকে এক্সেস করার জন্য LoadBalancer টাইপ
+  selector:                      # কোন Pod-গুলোতে ট্রাফিক পাঠাবে
+    app: nginx                   # Pod / Deployment template-এর label-এর সাথে মিলতে হবে
+  ports:
+    - protocol: TCP              # প্রোটোকল (TCP/UDP)
+      port: 8088                 # Service-এর পোর্ট (ক্লাস নোটে 8080, ফাইলে 8088 ব্যবহার করা হয়েছে)
+      targetPort: 80             # Pod/কন্টেইনারের ভেতরের পোর্ট যেখানে ট্রাফিক যাবে
+```
+
+### ৫.২ Service-এর ৩টি ধরন (Service Types)
+* **`ClusterIP`** *(ডিফল্ট)*: শুধু ক্লাস্টারের ভেতরের রিসোর্সগুলোর জন্য; বাইরে থেকে এক্সেস করা যায় না।
+* **`NodePort`**: `<NodeIP>:<nodePort>` দিয়ে লোকাল বা নোডের আইপি থেকে এক্সেস করা যায়।
+* **`LoadBalancer`**: ক্লাস্টারের বাইরে এক্সটার্নাল আইপি দিয়ে পাবলিকলি এক্সেস করার জন্য।
+
+---
+
+## ৬. Service চালু ও ব্রাউজারে এক্সেস করা
+
+### ৬.১ Minikube-এ `LoadBalancer` চালালে (`minikube tunnel`)
+Minikube-এ `type: LoadBalancer`-কে এক্সটার্নাল আইপি দিতে আলাদা টার্মিনালে `minikube tunnel` চালু রাখতে হয় (**`sudo` ছাড়া** চালাবেন):
+```bash
+minikube tunnel
+```
+এরপর নতুন টার্মিনালে সার্ভিস apply ও ভেরিফাই করুন:
+```bash
+# Service তৈরি করা
+kubectl apply -f create_service.yml -n ostad
+
+# Service-এর IP ও Port দেখা
+kubectl get svc nginx-service -n ostad -o wide
+
+# সরাসরি ব্রাউজারে ওপেন করা
+minikube service nginx-service -n ostad
+```
+
+### ৬.২ K3s-এ `LoadBalancer` চালালে
+K3s-এ বিল্ট-ইন **ServiceLB** থাকায় `minikube tunnel` লাগে না। সরাসরি `kubectl apply -f create_service.yml` দিলেই `EXTERNAL-IP` পাওয়া যায়।  
+*(খেয়াল রাখবেন, `create_service.yml`-এ `namespace: ostad` হার্ডকোড করা আছে—অন্য namespace-এ চালাতে চাইলে ফাইল থেকে ওই লাইনটি পরিবর্তন বা ডিলিট করে `-n <namespace>` দিয়ে চালাতে হবে।)*
+
+---
+
+## ৭. রিসোর্স চেক ও ডিলিট (Cleanup)
+
+```bash
+# একটি namespace-এর সব রিসোর্স (Pod, Deployment, ReplicaSet, Service) একসাথে দেখা
+kubectl get all -n ostad
+
+# Service ডিলিট করা
+kubectl delete svc nginx-service -n ostad
+
+# Deployment ও Pod ডিলিট করা
+kubectl delete -f create_deployment.yml -n ostad
+kubectl delete -f create_pods.yml -n ostad
+```
