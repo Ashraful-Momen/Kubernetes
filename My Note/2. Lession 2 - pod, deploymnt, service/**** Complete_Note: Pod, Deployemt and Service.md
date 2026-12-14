@@ -14,6 +14,7 @@
 * `code_pratise - k3s/create_pods.yml` — K3s-এ প্র্যাকটিসের জন্য Pod কনফিগারেশন।
 
 > **নোট:** যেকোনো রিসোর্স আলাদা namespace-এ (যেমন `ostad` বা `1000fix`) চালাতে চাইলে আগে namespace-টি তৈরি করে নিতে হবে:
+>
 > ```bash
 > kubectl create namespace ostad
 > # অথবা K3s প্র্যাকটিসের জন্য:
@@ -25,12 +26,14 @@
 ## ২. ক্লাস্টার শুরু করা (Minikube / K3s)
 
 ### ২.১ Minikube ব্যবহার করলে
+
 ```bash
 minikube start
 kubectl config current-context
 ```
 
 ### ২.২ K3s ব্যবহার করলে
+
 K3s সার্ভার ইনস্টল ও কনফিগার করা থাকলে সরাসরি `kubectl` কমান্ড কাজ করে—আলাদা করে `minikube start` বা `minikube tunnel` চালানোর প্রয়োজন হয় না।
 
 ---
@@ -40,6 +43,7 @@ K3s সার্ভার ইনস্টল ও কনফিগার করা
 একটি কন্টেইনার চালানোর সবচেয়ে ছোট ইউনিট হলো **Pod**।
 
 ### ৩.১ YAML কনফিগারেশন (`create_pods.yml`)
+
 ```yaml
 apiVersion: v1            # Pod রিসোর্সের জন্য Kubernetes API ভার্সন
 kind: Pod                 # রিসোর্সের ধরন (Pod)
@@ -58,6 +62,7 @@ spec:                     # Pod-এর ভেতরের মূল স্পে
 > **নোট:** `app` কোনো ফিক্সড কীওয়ার্ড নয়, এটি শুধু একটি প্রচলিত নাম (convention)। আপনি চাইলে `project: myweb`-ও লিখতে পারেন—শুধু `Service`-এর `selector`-এর সাথে মিল থাকলেই হবে।
 
 ### ৩.২ Pod রান ও যাচাই (Verification)
+
 ```bash
 # default namespace-এ Pod তৈরি করা
 kubectl apply -f create_pods.yml
@@ -71,7 +76,9 @@ kubectl get pods -n ostad
 ```
 
 ### ৩.৩ ব্রাউজারে Pod দেখা (`port-forward`)
+
 লোকাল ব্রাউজারে Pod টেস্ট করার জন্য:
+
 ```bash
 # default namespace-এর জন্য
 kubectl port-forward pod/nginx-pod 8080:80
@@ -79,6 +86,7 @@ kubectl port-forward pod/nginx-pod 8080:80
 # নির্দিষ্ট namespace-এ থাকলে (-n অবশ্যই দিতে হবে)
 kubectl port-forward pod/nginx-pod 8080:80 -n ostad
 ```
+
 ব্রাউজারে ভিজিট করুন: `http://localhost:8080/`
 
 > **টিপস:** যদি `address already in use` দেখায় (অর্থাৎ `8080` পোর্ট অন্য কোনো প্রোগ্রাম ব্যবহার করছে), তাহলে পোর্ট পরিবর্তন করে `8081:80` ব্যবহার করুন এবং `http://localhost:8081/` ভিজিট করুন।
@@ -90,6 +98,7 @@ kubectl port-forward pod/nginx-pod 8080:80 -n ostad
 শুধু Pod তৈরি করলে কোনো কারণে Pod ক্র্যাশ করলে তা আর অটোমেটিক তৈরি হয় না এবং ম্যানুয়ালি `port-forward` করাও ঝামেলার। তাই একাধিক কপি (**replicas**) ও অটো-রিকভারির জন্য **Deployment** ব্যবহার করা হয়।
 
 ### ৪.১ YAML কনফিগারেশন (`create_deployment.yml`)
+
 ```yaml
 apiVersion: apps/v1                  # Deployment ও ReplicaSet-এর জন্য স্থায়ী API ভার্সন
 kind: Deployment                     # রিসোর্সের ধরন = Deployment
@@ -119,15 +128,20 @@ spec:
 ```
 
 ### ৪.২ Deployment সম্পর্কে গুরুত্বপূর্ণ কনসেপ্ট (FAQ)
-* **`create_pods.yml` কি আগে বানাতে হয়?**  
-  **না।** Deployment নিজেই তার ভেতরের `spec.template` থেকে নতুন Pod তৈরি করে। আলাদা `create_pods.yml` ছাড়াই সরাসরি `create_deployment.yml` চালানো যায়।
-* **`selector` এবং `template` দুটোই কেন লাগে?**  
-  * `template` = নতুন Pod **তৈরি করার ছাঁচ**।  
+
+* **`create_pods.yml` কি আগে বানাতে হয়?****না।** Deployment নিজেই তার ভেতরের `spec.template` থেকে নতুন Pod তৈরি করে। আলাদা `create_pods.yml` ছাড়াই সরাসরি `create_deployment.yml` চালানো যায়।
+* **`selector` এবং `template` দুটোই কেন লাগে?**
+  * `template` = নতুন Pod **তৈরি করার ছাঁচ**।
   * `selector` = ক্লাস্টারের `app: nginx` লেবেলওয়ালা Pod-গুলোকে **খুঁজে বের করে গুনে রাখার ফিল্টার** (যাতে ৩টার কম হলে Deployment `template` দেখে নতুন Pod বানাতে পারে)।
-* **`spec:`-এর ভেতরে `replicas`, `selector`, `template` কি আগে-পরে লেখা যায়?**  
+* **`spec:`-এর ভেতরে `replicas`, `selector`, `template` কি আগে-পরে লেখা যায়?**
   **হ্যাঁ।** YAML-এ এগুলো Key-Value প্রপার্টি, তাই অর্ডার ফিক্সড নয়। শুধু সবার **indentation (স্পেস)** একই লেভেলে রাখতে হবে।
+* **`Deployment` এবং `Service`-এর `selector` কি একইভাবে লেখা যায়?**
+  **না।** দুটোর YAML স্কিমা আলাদা:
+  * **`Deployment` (`apps/v1`)**-এ `selector`-এর ভেতরে **`matchLabels:`** (বা `matchExpressions:`) লিখতেই হবে—সরাসরি `app: nginx` লিখলে এরর দেবে।
+  * **`Service` (`v1`)**-এ সরাসরি **`app: nginx`** লিখতে হবে—এখানে `matchLabels:` লেখা যাবে না।
 
 ### ৪.৩ Deployment রান ও যাচাই (Verification)
+
 ```bash
 # 'ostad' namespace-এ Deployment তৈরি করা
 kubectl apply -f create_deployment.yml -n ostad
@@ -148,6 +162,7 @@ kubectl port-forward deployment/nginx-deployment 8080:80 -n ostad
 ম্যানুয়ালি `port-forward` না চালিয়ে স্থায়ীভাবে ও লোড-ব্যালেন্সিংসহ Deployment-এর Pod-গুলোতে ট্রাফিক পাঠাতে **Service** ব্যবহার করা হয়।
 
 ### ৫.১ YAML কনফিগারেশন (`create_service.yml`)
+
 ```yaml
 apiVersion: v1                   # Service রিসোর্সের API ভার্সন
 kind: Service                    # রিসোর্সের ধরন = Service
@@ -168,20 +183,69 @@ spec:
 ```
 
 ### ৫.২ Service-এর ৩টি ধরন (Service Types)
+
 * **`ClusterIP`** *(ডিফল্ট)*: শুধু ক্লাস্টারের ভেতরের রিসোর্সগুলোর জন্য; বাইরে থেকে এক্সেস করা যায় না।
 * **`NodePort`**: `<NodeIP>:<nodePort>` দিয়ে লোকাল বা নোডের আইপি থেকে এক্সেস করা যায়।
 * **`LoadBalancer`**: ক্লাস্টারের বাইরে এক্সটার্নাল আইপি দিয়ে পাবলিকলি এক্সেস করার জন্য।
+
+#### ASCII ডায়াগ্রামসহ বিস্তারিত ব্যাখ্যা:
+
+1. **`ClusterIP`** *(ঘরের ভেতরের ইন্টারকম — শুধু ভেতরের Pod-গুলোর জন্য)*:
+   ```text
+   [ Internet / Browser ] ──X (অ্যাক্সেস করা যাবে না)
+
+   ┌───────────────── Kubernetes Cluster ─────────────────────┐
+   │                                                          │
+   │  [ Backend Pod ] ──► [ ClusterIP Service ] ──► [ DB Pod ]│
+   │                       (10.96.0.15:5432)                  │
+   └──────────────────────────────────────────────────────────┘
+   ```
+   * **কখন ব্যবহার করবেন:** Database (`MySQL`, `PostgreSQL`, `Redis`), `RabbitMQ` বা `Ollama`-র মতো সার্ভিস, যেগুলো শুধু ব্যাকএন্ড অ্যাপ ব্যবহার করবে।
+
+2. **`NodePort`** *(বাড়ির গেটের নির্দিষ্ট জানালা/পোর্ট — `30000–32767`)*:
+   ```text
+   [ User / Browser ]
+           │
+           │  http://<Node-IP>:30080
+           ▼
+   ┌───────────────── Kubernetes Cluster ─────────────────┐
+   │  [ Node (Server) :30080 ]                            │
+   │           │                                          │
+   │           ▼                                          │
+   │  [ NodePort Service (:80) ] ──► [ Nginx Pods (:80) ] │
+   └──────────────────────────────────────────────────────┘
+   ```
+   * **কখন ব্যবহার করবেন:** লোকাল টেস্টিংয়ের জন্য, অথবা সামনে External NGINX Load Balancer বসিয়ে ট্রাফিক `30080` পোর্টে পাঠাতে।
+
+3. **`LoadBalancer`** *(মেইন গেট — বাইরের সবার জন্য পাবলিক IP)*:
+   ```text
+   [ User / Browser ]
+           │
+           │  http://<EXTERNAL-IP>:80 (বা ডোমেইন)
+           ▼
+   ┌───────────────── Kubernetes Cluster ─────────────────┐
+   │  [ LoadBalancer (External IP: 203.0.113.50) ]        │
+   │           │                                          │
+   │           ▼                                          │
+   │  [ Service (:80) ] ──► [ Pod-1 ] [ Pod-2 ] [ Pod-3 ] │
+   └──────────────────────────────────────────────────────┘
+   ```
+   * **কখন ব্যবহার করবেন:** সরাসরি ইন্টারনেট থেকে অ্যাপ বা ওয়েবসাইট লাইভ করার জন্য *(K3s-এ বিল্ট-ইন ServiceLB থাকায় সরাসরি কাজ করে; Minikube-এ `minikube tunnel` লাগে)*।
 
 ---
 
 ## ৬. Service চালু ও ব্রাউজারে এক্সেস করা
 
 ### ৬.১ Minikube-এ `LoadBalancer` চালালে (`minikube tunnel`)
+
 Minikube-এ `type: LoadBalancer`-কে এক্সটার্নাল আইপি দিতে আলাদা টার্মিনালে `minikube tunnel` চালু রাখতে হয় (**`sudo` ছাড়া** চালাবেন):
+
 ```bash
 minikube tunnel
 ```
+
 এরপর নতুন টার্মিনালে সার্ভিস apply ও ভেরিফাই করুন:
+
 ```bash
 # Service তৈরি করা
 kubectl apply -f create_service.yml -n ostad
@@ -194,7 +258,8 @@ minikube service nginx-service -n ostad
 ```
 
 ### ৬.২ K3s-এ `LoadBalancer` চালালে
-K3s-এ বিল্ট-ইন **ServiceLB** থাকায় `minikube tunnel` লাগে না। সরাসরি `kubectl apply -f create_service.yml` দিলেই `EXTERNAL-IP` পাওয়া যায়।  
+
+K3s-এ বিল্ট-ইন **ServiceLB** থাকায় `minikube tunnel` লাগে না। সরাসরি `kubectl apply -f create_service.yml` দিলেই `EXTERNAL-IP` পাওয়া যায়।
 *(খেয়াল রাখবেন, `create_service.yml`-এ `namespace: ostad` হার্ডকোড করা আছে—অন্য namespace-এ চালাতে চাইলে ফাইল থেকে ওই লাইনটি পরিবর্তন বা ডিলিট করে `-n <namespace>` দিয়ে চালাতে হবে।)*
 
 ---
