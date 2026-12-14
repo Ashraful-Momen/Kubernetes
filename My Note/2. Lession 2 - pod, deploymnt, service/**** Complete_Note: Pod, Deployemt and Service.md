@@ -73,6 +73,8 @@ kubectl apply -f create_pods.yml -n ostad
 # Pod-এর অবস্থা দেখা
 kubectl get pods
 kubectl get pods -n ostad
+ 
+
 ```
 
 ### ৩.৩ ব্রাউজারে Pod দেখা (`port-forward`)
@@ -277,3 +279,74 @@ kubectl delete svc nginx-service -n ostad
 kubectl delete -f create_deployment.yml -n ostad
 kubectl delete -f create_pods.yml -n ostad
 ```
+
+## All Command for Pod management : 
+```bash
+# ==========================================
+# ১. Pod তৈরি করা (Create)
+# ==========================================
+# default namespace-এ YAML ফাইল থেকে Pod তৈরি করা
+kubectl apply -f create_pods.yml
+
+# নির্দিষ্ট namespace ('ostad' বা '1000fix')-এ Pod তৈরি করা
+kubectl apply -f create_pods.yml -n ostad
+
+# YAML ফাইল ছাড়াই সরাসরি কমান্ড দিয়ে দ্রুত একটি Pod তৈরি করা
+kubectl run nginx-pod --image=nginx:latest -n ostad
+
+
+# ==========================================
+# ২. Pod-এর অবস্থা ও বিস্তারিত দেখা (Read / Inspect)
+# ==========================================
+# Pod-এর সাধারণ তালিকা দেখা
+kubectl get pods
+kubectl get pods -n ostad
+
+# Pod-এর IP এবং কোন Node-এ চলছে তা বিস্তারিত দেখা
+kubectl get pods -n ostad -o wide
+
+# সব namespace-এর Pod একসাথে দেখা
+kubectl get pods -A
+
+# Pod-এর ভেতরের বিস্তারিত কনফিগারেশন ও এরর (Events) দেখা
+kubectl describe pod nginx-pod -n ostad
+
+# Pod-এর লাইভ লগ (Logs) দেখা
+kubectl logs nginx-pod -n ostad
+
+
+# ==========================================
+# ৩. Pod আপডেট করা (Update)
+# ==========================================
+# YAML ফাইলে কোনো পরিবর্তন করার পর পুনরায় অ্যাপ্লাই করে আপডেট করা
+kubectl apply -f create_pods.yml -n ostad
+
+# সরাসরি টার্মিনাল থেকে live Pod-এর কনফিগারেশন এডিট করা
+kubectl edit pod nginx-pod -n ostad
+
+# চলমান Pod-এর কন্টেইনার ইমেজ আপডেট করা
+kubectl set image pod/nginx-pod nginx-container=nginx:1.27 -n ostad
+
+# পরিবর্তন না নিলে আগের Pod ডিলিট করে নতুনভাবে রিপ্লেস (Force Replace) করা
+kubectl replace --force -f create_pods.yml -n ostad
+
+
+# ==========================================
+# ৪. Pod ডিলিট বা বন্ধ করা (Delete)
+# ==========================================
+# default namespace-এর নির্দিষ্ট Pod ডিলিট করা
+kubectl delete pod nginx-pod
+
+# নির্দিষ্ট namespace ('ostad')-এর একটি Pod ডিলিট করা
+kubectl delete pod nginx-pod -n ostad
+
+# YAML ফাইল ব্যবহার করে Pod ডিলিট করা
+kubectl delete -f create_pods.yml -n ostad
+
+# নির্দিষ্ট namespace ('ostad')-এর সব Pod একসাথে ডিলিট করা
+kubectl delete pods --all -n ostad
+
+# দেরি না করে সাথে সাথে (Force) Pod ডিলিট করা
+kubectl delete pod nginx-pod -n ostad --grace-period=0 --force
+```
+
