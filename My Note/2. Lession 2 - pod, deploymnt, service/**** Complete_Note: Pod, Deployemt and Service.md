@@ -487,4 +487,8 @@ kubectl delete -f create_service.yml -n 1000fix
 
 # নির্দিষ্ট namespace ('1000fix')-এর সব Service একসাথে ডিলিট করা
 kubectl delete svc --all -n 1000fix
+
+#**** Delete all : Deployment + Service for namespace : 1000fix
+kubectl delete all --all -n 1000fix
+ 
 ```
