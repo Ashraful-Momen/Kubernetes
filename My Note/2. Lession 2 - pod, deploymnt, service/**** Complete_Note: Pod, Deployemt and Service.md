@@ -350,3 +350,78 @@ kubectl delete pods --all -n ostad
 kubectl delete pod nginx-pod -n ostad --grace-period=0 --force
 ```
 
+
+## Service Management All Command: 
+```bash
+# ==========================================
+# ১. Service তৈরি করা (Create)
+# ==========================================
+# default namespace-এ YAML ফাইল থেকে Service তৈরি করা
+kubectl apply -f create_service.yml
+
+# নির্দিষ্ট namespace ('ostad' বা '1000fix')-এ Service তৈরি করা
+kubectl apply -f create_service.yml -n 1000fix
+
+# YAML ছাড়াই সরাসরি কমান্ড দিয়ে Deployment-এর জন্য ClusterIP Service তৈরি করা (শুধু ক্লাস্টারের ভেতরে অ্যাক্সেসের জন্য)
+kubectl expose deployment nginx-deployment --port=80 --target-port=80 -n 1000fix
+
+# বাইরে থেকে ব্রাউজারে অ্যাক্সেসের জন্য সরাসরি NodePort Service তৈরি করা
+kubectl expose deployment nginx-deployment --type=NodePort --port=80 --target-port=80 -n 1000fix
+
+# LoadBalancer টাইপ Service তৈরি করা (K3s-এ এটি অটোমেটিক হোস্ট IP-তে পোর্ট বাইন্ড করে)
+kubectl expose deployment nginx-deployment --type=LoadBalancer --port=80 --target-port=80 -n 1000fix
+
+
+# ==========================================
+# ২. Service দেখা ও ডিবাগ করা (Read / Inspect)
+# ==========================================
+# নির্দিষ্ট namespace-এর সব Service-এর তালিকা দেখা ('service' এর সংক্ষিপ্ত রূপ 'svc')
+kubectl get svc -n 1000fix
+
+# সব namespace-এর Service একসাথে দেখা
+kubectl get svc -A
+
+# Service-এর বিস্তারিত তথ্য ও Selector দেখা
+kubectl get svc -n 1000fix -o wide
+
+# Service-এর ভেতরের কনফিগারেশন, NodePort নম্বর এবং কোনো এরর আছে কি না দেখা
+kubectl describe svc nginx-service -n 1000fix
+
+# Service-টি সঠিকভাবে Pod-গুলোর সাথে কানেক্ট হয়েছে কি না তা চেক করা (খুবই গুরুত্বপূর্ণ!)
+# (এখানে যদি Endpoints-এ Pod-গুলোর IP দেখায়, তবে কানেকশন ঠিক আছে; '<none>' দেখালে Selector ভুল হয়েছে)
+kubectl get endpoints -n 1000fix
+
+# Service-এ সরাসরি Port-Forward করে ব্রাউজারে টেস্ট করা
+kubectl port-forward svc/nginx-service 8080:80 -n 1000fix
+
+
+# ==========================================
+# ৩. Service আপডেট করা (Update)
+# ==========================================
+# YAML ফাইলে কোনো পরিবর্তন (যেমন port বা type) করার পর পুনরায় অ্যাপ্লাই করা
+kubectl apply -f create_service.yml -n 1000fix
+
+# সরাসরি টার্মিনাল থেকে live Service-এর কনফিগারেশন এডিট করা
+kubectl edit svc nginx-service -n 1000fix
+
+# চলমান Service-এর টাইপ পরিবর্তন করা (যেমন ClusterIP থেকে NodePort করা)
+kubectl patch svc nginx-service -n 1000fix -p '{"spec": {"type": "NodePort"}}'
+
+
+# ==========================================
+# ৪. Service ডিলিট বা বন্ধ করা (Delete)
+# ==========================================
+# default namespace-এর নির্দিষ্ট Service ডিলিট করা
+kubectl delete svc nginx-service
+
+# নির্দিষ্ট namespace ('1000fix')-এর একটি Service ডিলিট করা
+kubectl delete svc nginx-service -n 1000fix
+
+# YAML ফাইল ব্যবহার করে Service ডিলিট করা
+kubectl delete -f create_service.yml -n 1000fix
+
+# নির্দিষ্ট namespace ('1000fix')-এর সব Service একসাথে ডিলিট করা
+kubectl delete svc --all -n 1000fix
+
+
+```
